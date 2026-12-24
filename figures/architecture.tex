@@ -1,0 +1,182 @@
+% Two camera-ready plates, one per page. Run python figures/render.py.
+\documentclass[10pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,amsmath,amssymb}
+\usepackage[scaled=0.94]{helvet}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,calc,positioning}
+\definecolor{ink}{HTML}{1B2936}
+\definecolor{slate}{HTML}{485764}
+\definecolor{linegray}{HTML}{AFBDC5}
+\definecolor{ice}{HTML}{F1F4F6}
+\definecolor{blue}{HTML}{075D79}
+\definecolor{bluefill}{HTML}{E0F0F4}
+\definecolor{copper}{HTML}{9B481B}
+\renewcommand{\familydefault}{\sfdefault}
+\pagestyle{empty}
+\pdfhorigin=0pt
+\pdfvorigin=0pt
+\pdfinfoomitdate=1
+\pdftrailerid{}
+\pdfsuppressptexinfo=15
+\tikzset{
+  every picture/.style={x=1mm,y=1mm,ink,line width=.52pt,line join=round},
+  every node/.style={inner sep=.6pt,outer sep=0pt,align=center},
+  flow/.style={-{Stealth[length=1.85mm,width=1.38mm]},line width=.65pt},
+  signal/.style={flow,blue,line width=.8pt},
+  skip/.style={flow,copper,line width=.8pt},
+  note/.style={font=\small,text=slate},
+  heading/.style={font=\bfseries\large,anchor=west},
+  op/.style={draw=slate,fill=ice,inner xsep=2mm,minimum height=9mm},
+  cond/.style={op,draw=blue,fill=bluefill,text=blue},
+  junction/.style={circle,draw,inner sep=0pt,minimum size=5.4mm,fill=white},
+  rule/.style={linegray,line width=.45pt}
+}
+\newcommand{\plate}[1]{%
+  \setbox0=\hbox{\begin{tikzpicture}#1\end{tikzpicture}}%
+  \pdfpagewidth=\wd0
+  \pdfpageheight=\dimexpr\ht0+\dp0\relax
+  \shipout\box0
+}
+% Front face centered at the origin, with an oblique depth axis.
+\newcommand{\volume}[3]{%
+  \draw[draw=slate,fill=ice] (-#1,-#2) rectangle (#1,#2);
+  \draw[draw=slate,fill=white]
+    (-#1,#2) -- ++(#3,.52*#3) -- ++(2*#1,0) -- (#1,#2) -- cycle;
+  \draw[draw=slate,fill=linegray!55]
+    (#1,-#2) -- ++(#3,.52*#3) -- ++(0,2*#2) -- (#1,#2) -- cycle;
+}
+% Spatial block, output channels, and the conditioned transform T_l.
+% The skip departs at tap1 or tap2, upstream of T_l.
+\newcommand{\stage}[8]{%
+  \begin{scope}[shift={(#1,#2)}]
+    \volume{4.5}{#6}{#7}
+    \node at (0,1.7) {$#4$};
+    \node[note] at (0,-2.1) {#5};
+    \coordinate (in#3) at (-4.5,0);
+    \coordinate (tap#3) at (8.9,0);
+    \node[cond,minimum width=10mm,minimum height=8mm] (t#3) at (#8,0) {$T_{#3}$};
+    \draw[flow] (4.5+#7,0) -- (t#3.west);
+    \node[blue] (p#3) at (#8,9) {$\theta_{#3}$};
+    \draw[signal] (p#3.south) -- (t#3.north);
+  \end{scope}%
+}
+\begin{document}
+\plate{
+  \path[use as bounding box] (0,-12) rectangle (180,130);
+  \node[heading] at (3,124) {(a)\enspace Scan encoder};
+  \node[note,anchor=east] at (177,124) {Once per CT or MRI volume};
+  \begin{scope}[shift={(9,107)}]
+    \volume{5.4}{5.4}{4.4}
+    \node at (0,0) {$X$};
+  \end{scope}
+  \node[note] at (11,97.5) {Volume};
+  \node (maps) at (35,107) {$X,\ |\Delta_x X|$\\[2pt]$|\Delta_y X|,\ |\Delta_z X|$};
+  \node[note] at (35,97.5) {4 channels};
+  \draw[flow] (18.8,107) -- (maps.west);
+  \node[op,minimum height=13mm] (context) at (67,107)
+    {$2^3$ avg pool\\[3pt]$3^3$ conv + GELU};
+  \draw[flow] (maps.east) -- (context.west);
+  \node[note] at (67,97.5) {$4\rightarrow 8$ channels};
+  \draw[flow] (context.east) -- node[above=1mm,note] {Global}
+    node[below=1mm,note] {mean} (97,107);
+  \foreach \k in {0,...,7}{
+    \draw[blue,fill=bluefill,line width=.45pt] (97+2.1*\k,104.8) rectangle ++(2.1,4.4);
+  }
+  \node[blue] at (105.4,97.5) {$z\in\mathbb R^8$};
+  \node[cond,minimum height=13mm] (head) at (132,107) {Linear heads\\[3pt]$H_1,\ldots,H_5$};
+  \draw[signal] (113.8,107) -- (head.west);
+  \node[blue] (params) at (163,107) {$\theta_\ell=H_\ell(z)$\\[3pt]$\ell=1,\ldots,5$};
+  \draw[signal] (head.east) -- (params.west);
+  \draw[rule] (3,92) -- (177,92);
+  \node[heading] at (3,85.5) {(b)\enspace Patch segmentation};
+  \node[note,anchor=east] at (177,85.5) {Same $\theta_1,\ldots,\theta_5$ for every patch of $X$};
+  \stage{22}{62}{1}{E_1}{8}{7.5}{1.5}{17}
+  \stage{47}{35}{2}{E_2}{16}{6}{2.5}{17.5}
+  \stage{74}{10}{3}{B}{32}{5}{4}{17}
+  \stage{111}{35}{4}{D_2}{16}{6}{2.5}{16}
+  \stage{145}{62}{5}{D_1}{8}{7.5}{1.5}{16}
+  \node (patch) at (8.7,62) {$P_i(X)$};
+  \node[note] at (8.7,56.5) {Patch};
+  \draw[flow] (patch.east) -- (in1);
+  \draw[flow] (t1.south) |- (in2);
+  \draw[flow] (t2.south) |- (in3);
+  \node[anchor=east,note] at (37.5,46) {$2^3$ max pool};
+  \node[anchor=east,note] at (63,19) {$2^3$ max pool};
+  \node[junction] (c2) at (101,35) {\small C};
+  \node[junction] (c1) at (135,62) {\small C};
+  \draw[flow] (t3.east) -| (c2.south);
+  \draw[flow] (c2.east) -- (in4);
+  \draw[flow] (t4.east) -| (c1.south);
+  \draw[flow] (c1.east) -- (in5);
+  \node[anchor=west,note] at (102.5,19) {Trilinear};
+  \node[anchor=west,note] at (136.5,46) {Trilinear};
+  \foreach \i/\y in {1/76,2/49}{
+    \fill[copper] (tap\i) circle (.62mm);
+    \draw[skip] (tap\i) -- (tap\i |- 0,\y) -| (c\i.north);
+  }
+  \node[copper,fill=white,inner xsep=2mm] at (82.65,76) {Skip $s_1$};
+  \node[copper,fill=white,inner xsep=2mm] at (78.15,49) {Skip $s_2$};
+  \draw[flow] (t5.east) -- node[above=5mm,note] {$1^3$ conv} (176,62);
+  \node[note] at (171,56.5) {Logits};
+  \draw[rule] (3,0) -- (177,0);
+  \begin{scope}[shift={(7,-6.5)}]
+    \volume{2.3}{2.5}{1.2}
+    \node[note] at (0,0) {8};
+  \end{scope}
+  \node[note,anchor=west] at (13,-6) {Output channels};
+  \node[junction,minimum size=4.5mm] at (59,-6) {\small C};
+  \node[note,anchor=west] at (63,-6) {Concatenation};
+  \node[cond,minimum height=6mm,minimum width=8mm] at (108,-6) {$T_\ell$};
+  \node[note,anchor=west] at (114,-6) {Fixed-statistic BatchNorm + modulation};
+}
+
+% Per-voxel modulation in mix mode. The two paths share h, not the
+% affine output. The head predicts d, b, q and the bases V, U are learned.
+\plate{
+  \path[use as bounding box] (0,-2) rectangle (180,88);
+  \node[heading] at (3,82) {(a)\enspace Block $\ell$};
+  \draw[rule] (64,4) -- (64,85);
+  \node[op,minimum width=41mm] (spatial) at (25,69)
+    {$(3^3\ \mathrm{conv}+\mathrm{GELU})\times 2$};
+  \draw[blue,densely dashed] (4,9) rectangle (59,50);
+  \node[blue,anchor=west,fill=white,inner xsep=1.5mm] at (7,50) {$T_\ell$};
+  \node[op,minimum width=36mm,minimum height=13mm] (bn) at (25,40)
+    {BatchNorm\\[2pt]\small Fixed running statistics};
+  \draw[flow] (spatial.south) -- (bn.north);
+  \fill[copper] (25,57) circle (.62mm);
+  \draw[skip] (25,57) -- (38.5,57);
+  \node[copper] at (48,57) {Skip $s_\ell$\\[1pt]\small $\ell=1,2$};
+  \node[cond,minimum width=31mm] (m) at (25,18)
+    {$M_\ell(h;\theta_\ell)$};
+  \draw[flow] (bn.south) -- node[right=1mm] {$h$} (m.north);
+  \node[blue] (p) at (53.5,18) {$\theta_\ell$};
+  \draw[signal] (p.west) -- (m.east);
+  \draw[flow] (m.south) -- (25,3) node[right=1mm] {$h'$};
+  \node[heading] at (68,82) {(b)\enspace Channel modulation $M_\ell$};
+  \node[note,anchor=east] at (177,82) {Mixing rank $r=2$};
+  \node[note] at (121,73) {Channel-wise scale and shift};
+  \node[op,minimum width=49mm] (affine) at (121,64)
+    {$(1+\tanh d)\odot h+b$};
+  \node[cond,minimum width=43mm] (head) at (121,43) {$\theta_\ell=H_\ell(z)=(d,b,q)$};
+  \node[op,minimum width=10mm] (v) at (94,22) {$V$};
+  \node[junction] (gate) at (121,22) {$\odot$};
+  \node[op,minimum width=10mm] (u) at (148,22) {$U$};
+  \node[junction] (add) at (162,43) {$+$};
+  \node (h) at (71,43) {$h$};
+  \fill[ink] (79,43) circle (.57mm);
+  \draw (h.east) -- (79,43);
+  \draw[flow] (79,43) |- (affine.west);
+  \draw[flow] (79,43) |- (v.west);
+  \draw[signal] (head.north) -- node[right=1mm] {$d,b$} (affine.south);
+  \draw[signal] (head.south) -- node[right=1mm] {$\tanh q$} (gate.north);
+  \draw[flow] (v.east) -- node[above=1mm] {$Vh$} (gate.west);
+  \draw[flow] (gate.east) -- (u.west);
+  \draw[flow] (u.east) -| (add.south);
+  \draw[flow] (affine.east) -| (add.north);
+  \draw[flow] (add.east) -- (173,43) node[right=1mm] {$h'$};
+  \node[note] at (94,12.5) {$C_\ell\rightarrow 2$};
+  \node[note] at (148,12.5) {$2\rightarrow C_\ell$};
+  \node[note] at (121,6) {Gated low-rank update};
+}
+\end{document}

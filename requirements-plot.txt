@@ -1,0 +1,3 @@
+-r requirements.txt
+matplotlib>=3.7
+nibabel>=5.1
